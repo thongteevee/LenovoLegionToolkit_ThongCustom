@@ -1,0 +1,67 @@
+<ui:UiPage
+    x:Class="LenovoLegionToolkit.Plugins.BatteryGraphs.BatteryGraphsPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:graphs="clr-namespace:LenovoLegionToolkit.Plugins.BatteryGraphs"
+    xmlns:res="clr-namespace:LenovoLegionToolkit.Plugins.BatteryGraphs.Resources"
+    xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+    Title="{x:Static res:Resource.Title}"
+    Scrollable="True">
+    <ui:UiPage.Resources>
+        <Style x:Key="GraphCard" TargetType="Border">
+            <Setter Property="Padding" Value="16" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeColorDefaultBrush}" />
+            <Setter Property="Background" Value="{DynamicResource ControlFillColorDefaultBrush}" />
+        </Style>
+    </ui:UiPage.Resources>
+    <StackPanel>
+        <Border Margin="0,0,0,8" Style="{StaticResource GraphCard}">
+            <StackPanel>
+                <DockPanel>
+                    <TextBlock x:Name="_watts" DockPanel.Dock="Right" FontWeight="SemiBold" />
+                    <TextBlock x:Name="_rateTitle" FontWeight="SemiBold" Text="{x:Static res:Resource.Rate_Default}" />
+                </DockPanel>
+                <graphs:BatteryRateGraph
+                    x:Name="_rate" Height="120" Margin="0,12,0,0" FlowDirection="LeftToRight"
+                    AutomationProperties.Name="{x:Static res:Resource.Rate_GraphName}"
+                    AxisBrush="{DynamicResource TextFillColorSecondaryBrush}">
+                    <graphs:BatteryRateGraph.LineBrush>
+                        <SolidColorBrush Color="{DynamicResource SystemAccentColorSecondary}" />
+                    </graphs:BatteryRateGraph.LineBrush>
+                </graphs:BatteryRateGraph>
+                <DockPanel Margin="0,2,4,0" FlowDirection="LeftToRight">
+                    <TextBlock DockPanel.Dock="Right" Text="{x:Static res:Resource.RateHistory_Now}" />
+                    <TextBlock Text="{x:Static res:Resource.Rate_Start}" />
+                </DockPanel>
+            </StackPanel>
+        </Border>
+        <Border Style="{StaticResource GraphCard}">
+            <StackPanel>
+                <DockPanel>
+                    <ComboBox x:Name="_range" DockPanel.Dock="Right" SelectedIndex="0" AutomationProperties.Name="{x:Static res:Resource.Range_Name}">
+                        <ComboBoxItem Content="{x:Static res:Resource.Range_Day}" />
+                        <ComboBoxItem Content="{x:Static res:Resource.Range_Hour}" />
+                    </ComboBox>
+                    <TextBlock VerticalAlignment="Center" FontWeight="SemiBold" Text="{x:Static res:Resource.History_Title}" />
+                </DockPanel>
+                <graphs:BatteryHistoryGraph
+                    x:Name="_history" Height="176" Margin="0,12,0,0" FlowDirection="LeftToRight"
+                    AutomationProperties.Name="{x:Static res:Resource.History_Title}"
+                    AxisBrush="{DynamicResource TextFillColorSecondaryBrush}"
+                    ChargingBrush="{DynamicResource SystemFillColorSuccessBrush}">
+                    <graphs:BatteryHistoryGraph.LevelBrush>
+                        <SolidColorBrush Color="{DynamicResource SystemAccentColorSecondary}" />
+                    </graphs:BatteryHistoryGraph.LevelBrush>
+                </graphs:BatteryHistoryGraph>
+                <WrapPanel Margin="0,8,0,0">
+                    <TextBlock Margin="0,0,16,0" Foreground="{Binding ElementName=_history, Path=ChargingBrush}" Text="{x:Static res:Resource.Legend_Charging}" />
+                    <TextBlock Margin="0,0,16,0" Foreground="{Binding ElementName=_history, Path=LevelBrush}" Text="{x:Static res:Resource.Legend_UsingBattery}" />
+                    <TextBlock Margin="0,0,16,0" Foreground="{Binding ElementName=_history, Path=AxisBrush}" Text="{x:Static res:Resource.Legend_PluggedIn}" />
+                    <TextBlock x:Name="_reportLegend" Foreground="{Binding ElementName=_history, Path=AxisBrush}" Text="{x:Static res:Resource.Legend_ReportReadings}" Visibility="Collapsed" />
+                </WrapPanel>
+            </StackPanel>
+        </Border>
+    </StackPanel>
+</ui:UiPage>

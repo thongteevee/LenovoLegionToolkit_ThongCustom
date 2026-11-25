@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="Title" xml:space="preserve">
+    <value>Battery Graphs</value>
+  </data>
+  <data name="Rate_Default" xml:space="preserve">
+    <value>Battery power</value>
+  </data>
+  <data name="Rate_Charging" xml:space="preserve">
+    <value>Charging rate</value>
+  </data>
+  <data name="Rate_Discharging" xml:space="preserve">
+    <value>Discharging rate</value>
+  </data>
+  <data name="Rate_GraphName" xml:space="preserve">
+    <value>Battery power over the last five minutes</value>
+  </data>
+  <data name="Rate_Start" xml:space="preserve">
+    <value>5 min ago</value>
+  </data>
+  <data name="RateHistory_Now" xml:space="preserve">
+    <value>Now</value>
+  </data>
+  <data name="Watt" xml:space="preserve">
+    <value>W</value>
+  </data>
+  <data name="Range_Name" xml:space="preserve">
+    <value>Time range</value>
+  </data>
+  <data name="Range_Day" xml:space="preserve">
+    <value>Last 24 hours</value>
+  </data>
+  <data name="Range_Hour" xml:space="preserve">
+    <value>Last hour</value>
+  </data>
+  <data name="History_Title" xml:space="preserve">
+    <value>Battery level and activity</value>
+  </data>
+  <data name="Legend_Charging" xml:space="preserve">
+    <value>● Charging</value>
+  </data>
+  <data name="Legend_UsingBattery" xml:space="preserve">
+    <value>● Using battery</value>
+  </data>
+  <data name="Legend_PluggedIn" xml:space="preserve">
+    <value>● Plugged in</value>
+  </data>
+  <data name="Legend_ReportReadings" xml:space="preserve">
+    <value>■ Windows report readings</value>
+  </data>
+  <data name="LiveRateError" xml:space="preserve">
+    <value>Could not read live battery power.</value>
+  </data>
+</root>
