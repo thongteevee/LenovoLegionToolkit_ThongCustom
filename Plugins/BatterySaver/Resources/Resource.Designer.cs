@@ -189,5 +189,14 @@ namespace LenovoLegionToolkit.Plugins.BatterySaver.Resources {
                 return ResourceManager.GetString("Saver_RestoreFailed", resourceCulture);
             }
         }
+    
+        /// <summary>
+        ///   Looks up a localized string similar to Not applied: {0}. Toolkit is managing the Windows power mode, so turn that off in Settings or untick this option..
+        /// </summary>
+        public static string Saver_SkippedPowerMode {
+            get {
+                return ResourceManager.GetString("Saver_SkippedPowerMode", resourceCulture);
+            }
+        }
     }
 }

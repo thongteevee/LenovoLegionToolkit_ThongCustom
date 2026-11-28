@@ -35,18 +35,24 @@ public sealed class BatterySaverProvider : IExtensionProvider
         _ = saver.RestoreIfPluggedInAsync();
     }
 
+    // Throws when the run was refused or something failed, so the Actions page reports it instead of looking successful.
     internal static async Task RunAsync(BatterySaverCommand command, BatterySaverAction selection)
     {
         if (_saver is not { } saver)
-            return;
+            throw new InvalidOperationException(Resource.Saver_Error);
 
-        if (command == BatterySaverCommand.Enable)
-            await saver.EnableAsync(selection).ConfigureAwait(false);
-        else
-            await saver.DisableAsync().ConfigureAwait(false);
+        var result = command switch
+        {
+            BatterySaverCommand.Enable => await saver.EnableAsync(selection).ConfigureAwait(false),
+            BatterySaverCommand.Restore => await saver.DisableAsync().ConfigureAwait(false),
+            _ => throw new ArgumentOutOfRangeException(nameof(command)),
+        };
 
-        if (!string.IsNullOrEmpty(saver.Status))
-            _logger?.Trace(saver.Status);
+        if (!string.IsNullOrEmpty(result.Status))
+            _logger?.Trace(result.Status);
+
+        if (result.Failed)
+            throw new InvalidOperationException(result.Status);
     }
 
     public Task ExecuteAsync(string action, params object[] args) => Task.CompletedTask;

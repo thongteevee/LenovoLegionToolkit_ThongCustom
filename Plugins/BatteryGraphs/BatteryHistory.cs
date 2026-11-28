@@ -62,7 +62,7 @@ internal sealed class BatteryHistory : IDisposable
             }, null, TimeSpan.Zero, SampleInterval);
         }
 
-        _ = Task.Run(LoadWindowsReportAsync);
+        // The Windows battery report (powercfg) is loaded only once the Battery Graphs page is opened.
     }
 
     public BatteryHistorySample[] GetSamples()
@@ -144,7 +144,11 @@ internal sealed class BatteryHistory : IDisposable
         if (e.PowerStateEvent is PowerStateEvent.Suspend or PowerStateEvent.Resume)
         {
             Break(e.PowerStateEvent == PowerStateEvent.Suspend);
-            if (e.PowerStateEvent == PowerStateEvent.Resume)
+            bool reportInUse;
+            lock (_gate)
+                reportInUse = _lastReportAttempt is not null;
+            // Refresh after resume only if the page has asked for the report before.
+            if (e.PowerStateEvent == PowerStateEvent.Resume && reportInUse)
                 _ = Task.Run(LoadWindowsReportAsync);
         }
         else if (e.PowerAdapterStateChanged)

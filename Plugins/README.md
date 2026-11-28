@@ -1,11 +1,11 @@
 # Battery plugins for Lenovo Legion Toolkit
 
-These two plugins target the host API in Lenovo Legion Toolkit v2.38.0.0. You can load either one independently.
+These two plugins use the Toolkit plugin API. The verification harness runs against Lenovo Legion Toolkit 2.36.0.0 assemblies and a stock host built from the v2.38.0.0 source. You can load either plugin independently.
 
 | Plugin | Where it appears | What it does |
 | --- | --- | --- |
 | Battery Graphs | **Battery Graphs** in navigation | Shows live charging and discharging power and a 24-hour or one-hour battery history. Windows battery report readings fill gaps in local history. |
-| Battery Saver | **Battery Saver** in the Actions step picker | Turns on the selected battery-saving settings while unplugged. The **Restore** command or reconnecting AC restores settings the plugin still owns. Quiet mode and Best Power Efficiency are selected by default. Windows Energy saver is optional and uses an undocumented Windows interface. |
+| Battery Saver | **Battery Saver** in the Actions step picker | Turns on the selected battery-saving settings while unplugged. Running **Turn on** again adds options that aren't on yet. The **Restore** command or reconnecting AC restores settings the plugin still owns; a setting you changed yourself in the meantime is kept. If the step can't do something (for example, the charger is connected), the Action reports an error with the reason. Quiet mode and Best Power Efficiency are selected by default. Windows Energy saver is optional and uses an undocumented Windows interface. |
 
 ## Build
 
@@ -23,6 +23,8 @@ Look for the plugin DLLs under `BuildLLT\bin\x64\Release\net9.0-windows10.0.2610
 
 Host assemblies are referenced with `Private=false` and `ExcludeAssets=runtime`, so they never ship with a plugin. One exception: Battery Saver also references the app project, because Actions step editors must derive from the host's `AbstractAutomationStepControl`. That reference uses `Private=false` only. Adding `ExcludeAssets=runtime` there breaks NuGet restore on the app's Humanizer language packages.
 
+Only call Toolkit APIs that exist in every host version you support. For example, `Battery.TryGetBatteryInformation` is missing in 2.36, so the plugins use `Battery.GetBatteryInformation()`. A missing method makes a plugin fail at runtime even though it compiled.
+
 The guide's optional `AssemblyVersionPatcher` step isn't included. Without it, a plugin built against one Toolkit version relies on the host's assembly resolver when it loads in another version.
 
 ## Load
@@ -35,7 +37,20 @@ Plugins/
   BatterySaver/BatterySaver.dll
 ```
 
-To use Battery Saver, create a Quick Action in **Actions**, add the **Battery Saver** step, choose **Turn on** and select the options you want. For manual restoration, create another Quick Action using **Restore**. Restore active changes before removing the plugin.
+To use Battery Saver, create a Quick Action in **Actions**, add the **Battery Saver** step, choose **Turn on** and select the options you want. For manual restoration, create another Quick Action using **Restore**.
+
+If Toolkit maps its power modes to Windows power modes, Battery Saver doesn't apply **Best Power Efficiency**, because Toolkit would replace it moments later. The Action reports this instead.
+
+New brightness restore records identify the power plan that Battery Saver changed. If you have an active brightness change from an earlier plugin build and have switched power plans, switch back to the original plan before running **Restore**. Earlier records have no plan ID.
+
+## Remove
+
+Before removing a plugin, with Toolkit running:
+
+1. Run a **Restore** Quick Action so Battery Saver puts back the settings it changed. Settings it still owns stay changed after the plugin is gone.
+2. Delete every Quick Action and automation that uses the **Battery Saver** step. Toolkit saves each step's type, so if `automation.json` still refers to Battery Saver when the plugin is missing, Toolkit can't read the file. It then starts with no Actions and keeps the old file as `automation_backup_<time>.json` in `%LOCALAPPDATA%\LenovoLegionToolkit`.
+
+Then close Toolkit and delete the plugin's folder from `%LOCALAPPDATA%\LenovoLegionToolkit\Plugins`.
 
 ## References
 

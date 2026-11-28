@@ -49,4 +49,7 @@
   <data name="Saver_RestoreFailed" xml:space="preserve">
     <value>Could not restore: {0}</value>
   </data>
+  <data name="Saver_SkippedPowerMode" xml:space="preserve">
+    <value>Not applied: {0}. Toolkit is managing the Windows power mode, so turn that off in Settings or untick this option.</value>
+  </data>
 </root>

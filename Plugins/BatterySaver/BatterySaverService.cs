@@ -9,6 +9,7 @@ using LenovoLegionToolkit.Lib.Controllers;
 using LenovoLegionToolkit.Lib.Features;
 using LenovoLegionToolkit.Lib.Features.WhiteKeyboardBacklight;
 using LenovoLegionToolkit.Lib.Listeners;
+using LenovoLegionToolkit.Lib.Settings;
 using LenovoLegionToolkit.Lib.System;
 using LenovoLegionToolkit.Lib.Utils;
 using Newtonsoft.Json;
@@ -32,6 +33,7 @@ internal enum BatterySaverAction
 internal sealed class BatterySaverService : IDisposable
 {
     private const int BrightnessLimit = 35;
+    private const string BrightnessKeyPrefix = "Brightness:";
     private const string EnergySaverKey = "WindowsEnergySaver";
     private const string PowerEfficiencyKey = "WindowsPowerEfficiency";
     private readonly SemaphoreSlim _gate = new(1, 1);
@@ -42,16 +44,18 @@ internal sealed class BatterySaverService : IDisposable
     private readonly SavedState _state;
     private readonly PowerStateListener? _powerStateListener;
 
+    // Older state files also carry Selection/ChoiceSaved fields from the in-app version; they are ignored.
     private sealed class SavedState
     {
-        public BatterySaverAction Selection { get; set; } = BatterySaverAction.QuietMode | BatterySaverAction.RefreshRate | BatterySaverAction.Brightness | BatterySaverAction.Keyboard;
         public List<SavedChange> Changes { get; set; } = [];
-        public bool WindowsEnergySaverChoiceSaved { get; set; }
-        public bool WindowsPowerEfficiencyChoiceSaved { get; set; }
     }
+
+    // Thrown by a setting lookup when the action deliberately is not applied on this system.
+    internal sealed class SkippedException(string reason) : Exception(reason);
 
     private sealed record SavedChange(string Setting, BatterySaverAction Action, JToken Original, JToken Applied);
     internal sealed record Setting(Func<Task<JToken?>> Read, Func<JToken, Task> Write, Func<JToken, Task<JToken?>> GetTarget);
+    internal readonly record struct RunResult(string? Status, bool Failed = false);
 
     internal BatterySaverService(PowerStateListener powerStateListener, string path)
         : this(path, Power.IsPowerAdapterConnectedAsync, GetSettingAsync, GetOperation)
@@ -81,10 +85,6 @@ internal sealed class BatterySaverService : IDisposable
         _getOperation = getOperation;
         _state = Load(path, out var available);
         IsAvailable = available;
-        if (!_state.WindowsEnergySaverChoiceSaved)
-            _state.Selection |= BatterySaverAction.WindowsEnergySaver;
-        if (!_state.WindowsPowerEfficiencyChoiceSaved)
-            _state.Selection |= BatterySaverAction.WindowsPowerEfficiency;
     }
 
     private static SavedState Load(string path, out bool available)
@@ -121,12 +121,9 @@ internal sealed class BatterySaverService : IDisposable
         return new SavedState();
     }
 
-    public event EventHandler? Changed;
     public bool IsAvailable { get; }
     public bool IsActive => IsAvailable && _state.Changes.Count > 0;
     public bool IsBusy { get; private set; }
-    public BatterySaverAction Selection => _state.Selection;
-    public string Status { get; private set; } = string.Empty;
 
     public static string GetActionName(BatterySaverAction action) => action switch
     {
@@ -139,79 +136,48 @@ internal sealed class BatterySaverService : IDisposable
         _ => throw new ArgumentOutOfRangeException(nameof(action)),
     };
 
-    public Task SaveSelectionAsync(BatterySaverAction selection) => RunAsync(() =>
-    {
-        var previous = _state.Selection;
-        var previousChoiceSaved = _state.WindowsEnergySaverChoiceSaved;
-        var previousPowerEfficiencyChoiceSaved = _state.WindowsPowerEfficiencyChoiceSaved;
-        _state.Selection = selection;
-        _state.WindowsEnergySaverChoiceSaved = true;
-        _state.WindowsPowerEfficiencyChoiceSaved = true;
-        try
-        {
-            Save();
-            Status = string.Empty;
-        }
-        catch
-        {
-            _state.Selection = previous;
-            _state.WindowsEnergySaverChoiceSaved = previousChoiceSaved;
-            _state.WindowsPowerEfficiencyChoiceSaved = previousPowerEfficiencyChoiceSaved;
-            throw;
-        }
+    // Applies the selected actions that are not already active, so a second "Turn on" can add options.
+    public Task<RunResult> EnableAsync(BatterySaverAction selection) => RunAsync(() => ApplyAsync(selection));
 
-        return Task.CompletedTask;
-    });
-
-    public Task ToggleAsync() => RunAsync(() => IsActive ? RestoreAsync() : ApplyAsync(Selection));
-
-    public Task EnableAsync(BatterySaverAction selection) => RunAsync(() => IsActive ? Task.CompletedTask : ApplyAsync(selection));
-
-    public Task DisableAsync() => RunAsync(() => IsActive ? RestoreAsync() : Task.CompletedTask);
+    public Task<RunResult> DisableAsync() => RunAsync(() => IsActive ? RestoreAsync() : Task.FromResult(default(RunResult)));
 
     public Task RestoreIfPluggedInAsync() => RunAsync(async () =>
-    {
-        if (IsActive && await _getPower().ConfigureAwait(false) != PowerAdapterStatus.Disconnected)
-            await RestoreAsync().ConfigureAwait(false);
-    });
+        IsActive && await _getPower().ConfigureAwait(false) != PowerAdapterStatus.Disconnected
+            ? await RestoreAsync().ConfigureAwait(false) : default);
 
-    private async Task RunAsync(Func<Task> action)
+    private async Task<RunResult> RunAsync(Func<Task<RunResult>> action)
     {
         if (!IsAvailable)
-            return;
+            return new RunResult(Resource.Saver_Error, Failed: true);
 
         await _gate.WaitAsync().ConfigureAwait(false);
         try
         {
             IsBusy = true;
-            Changed?.Invoke(this, EventArgs.Empty);
-            await action().ConfigureAwait(false);
+            return await action().ConfigureAwait(false);
         }
         catch (Exception ex)
         {
             PluginLog.Trace($"Battery Saver operation failed.", ex);
-            Status = Resource.Saver_Error;
+            return new RunResult(Resource.Saver_Error, Failed: true);
         }
         finally
         {
             IsBusy = false;
             _gate.Release();
-            Changed?.Invoke(this, EventArgs.Empty);
         }
     }
 
-    private async Task ApplyAsync(BatterySaverAction selection)
+    private async Task<RunResult> ApplyAsync(BatterySaverAction selection)
     {
         if (await _getPower().ConfigureAwait(false) != PowerAdapterStatus.Disconnected)
-        {
-            Status = Resource.Saver_Unplug;
-            return;
-        }
+            return new RunResult(Resource.Saver_Unplug, Failed: true);
 
         var failed = new List<string>();
+        var skipped = new List<string>();
         // Apply the configured power mode before Energy saver takes over the effective mode.
         var actions = Enum.GetValues<BatterySaverAction>()
-            .Where(a => a != BatterySaverAction.None && selection.HasFlag(a))
+            .Where(a => a != BatterySaverAction.None && selection.HasFlag(a) && !_state.Changes.Any(change => change.Action == a))
             .OrderBy(a => a == BatterySaverAction.WindowsEnergySaver);
         foreach (var action in actions)
         {
@@ -241,7 +207,10 @@ internal sealed class BatterySaverService : IDisposable
                 // Hardware can round or adjust the requested value, so remember what the setting actually became.
                 // Restore compares against this value; a stale target would make it look like a manual change.
                 var applied = await operation.Read().ConfigureAwait(false);
-                if (applied is null || JToken.DeepEquals(applied, original))
+                if (applied is null)
+                    throw new InvalidOperationException("The new Battery Saver setting could not be verified.");
+
+                if (JToken.DeepEquals(applied, original))
                 {
                     _state.Changes.Remove(change);
                     Save();
@@ -260,6 +229,11 @@ internal sealed class BatterySaverService : IDisposable
                     }
                 }
             }
+            catch (SkippedException ex)
+            {
+                PluginLog.Trace($"Skipped Battery Saver action {action}: {ex.Message}");
+                skipped.Add(GetActionName(action));
+            }
             catch (Exception ex)
             {
                 PluginLog.Trace($"Could not apply Battery Saver action {action}.", ex);
@@ -267,10 +241,11 @@ internal sealed class BatterySaverService : IDisposable
             }
         }
 
-        Status = FormatResults((Resource.Saver_ApplyFailed, failed));
+        return new RunResult(FormatResults((Resource.Saver_ApplyFailed, failed), (Resource.Saver_SkippedPowerMode, skipped)),
+            failed.Count > 0 || skipped.Count > 0);
     }
 
-    private async Task RestoreAsync()
+    private async Task<RunResult> RestoreAsync()
     {
         var restored = new List<string>();
         var unchanged = new List<string>();
@@ -310,10 +285,10 @@ internal sealed class BatterySaverService : IDisposable
             }
         }
 
-        Status = FormatResults(
+        return new RunResult(FormatResults(
             (Resource.Saver_Restored, restored),
             (Resource.Saver_Kept, unchanged),
-            (Resource.Saver_RestoreFailed, failed));
+            (Resource.Saver_RestoreFailed, failed)), failed.Count > 0);
     }
 
     private static string FormatResults(params (string Format, List<string> Items)[] lines) => string.Join(Environment.NewLine,
@@ -330,12 +305,25 @@ internal sealed class BatterySaverService : IDisposable
     {
         BatterySaverAction.QuietMode => await IoCContainer.Resolve<PowerModeFeature>().IsSupportedAsync().ConfigureAwait(false) ? "Quiet" : null,
         BatterySaverAction.RefreshRate => "RefreshRate",
-        BatterySaverAction.Brightness => "Brightness",
+        BatterySaverAction.Brightness => BrightnessKeyPrefix + WindowsBatteryBrightness.GetActiveScheme().ToString("D"),
         BatterySaverAction.Keyboard => await GetKeyboardSettingAsync().ConfigureAwait(false),
         BatterySaverAction.WindowsEnergySaver => WindowsEnergySaver.IsSupported ? EnergySaverKey : null,
-        BatterySaverAction.WindowsPowerEfficiency => WindowsBatteryPowerMode.IsSupported ? PowerEfficiencyKey : null,
+        BatterySaverAction.WindowsPowerEfficiency => GetPowerEfficiencySetting(),
         _ => null,
     };
+
+    private static string? GetPowerEfficiencySetting()
+    {
+        if (!WindowsBatteryPowerMode.IsSupported)
+            return null;
+
+        // When Toolkit maps its power modes to Windows power modes, it re-applies its own mode a moment after
+        // Quiet mode changes, which would silently replace this setting. Don't fight it; report it instead.
+        if (IoCContainer.Resolve<ApplicationSettings>().Store.PowerModeMappingMode == PowerModeMappingMode.WindowsPowerMode)
+            throw new SkippedException("Toolkit is managing the Windows power mode.");
+
+        return PowerEfficiencyKey;
+    }
 
     private static async Task<string?> GetKeyboardSettingAsync()
     {
@@ -355,14 +343,9 @@ internal sealed class BatterySaverService : IDisposable
     {
         "Quiet" => FeatureSetting(IoCContainer.Resolve<PowerModeFeature>(), PowerModeState.Quiet),
         "RefreshRate" => RefreshRateSetting(),
-        "Brightness" => MakeSetting<int>(
-            () => Task.FromResult(WindowsBatteryBrightness.Read()),
-            value =>
-            {
-                WindowsBatteryBrightness.Write(value);
-                return Task.CompletedTask;
-            },
-            value => Task.FromResult<int?>(Math.Min(value, BrightnessLimit))),
+        "Brightness" => BrightnessSetting(WindowsBatteryBrightness.GetActiveScheme()), // Earlier journals recorded the active plan implicitly.
+        _ when key.StartsWith(BrightnessKeyPrefix, StringComparison.Ordinal)
+            && Guid.TryParseExact(key.AsSpan(BrightnessKeyPrefix.Length), "D", out var plan) => BrightnessSetting(plan),
         "Spectrum" => SpectrumSetting(IoCContainer.Resolve<SpectrumKeyboardBacklightController>()),
         "RGB" => RgbSetting(IoCContainer.Resolve<RGBKeyboardBacklightController>()),
         "White" => FeatureSetting(IoCContainer.Resolve<WhiteKeyboardBacklightFeature>(), WhiteKeyboardBacklightState.Off),
@@ -385,6 +368,15 @@ internal sealed class BatterySaverService : IDisposable
             _ => Task.FromResult<Guid?>(WindowsPowerModeController.GuidForWindowsPowerMode(WindowsPowerMode.BestPowerEfficiency))),
         _ => throw new InvalidDataException("Unknown Battery Saver setting."),
     };
+
+    private static Setting BrightnessSetting(Guid plan) => MakeSetting<int>(
+        () => Task.FromResult(WindowsBatteryBrightness.Read(plan)),
+        value =>
+        {
+            WindowsBatteryBrightness.Write(plan, value);
+            return Task.CompletedTask;
+        },
+        value => Task.FromResult<int?>(Math.Min(value, BrightnessLimit)));
 
     private static Setting FeatureSetting<T>(IFeature<T> feature, T target) where T : struct =>
         MakeSetting<T>(async () => await feature.GetStateAsync().ConfigureAwait(false), feature.SetStateAsync, _ => Task.FromResult<T?>(target));
