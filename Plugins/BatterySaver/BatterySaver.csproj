@@ -1,0 +1,52 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net9.0-windows10.0.26100.0</TargetFramework>
+    <OutputType>Library</OutputType>
+    <RootNamespace>LenovoLegionToolkit.Plugins.BatterySaver</RootNamespace>
+    <AssemblyName>BatterySaver</AssemblyName>
+    <Version>1.0.0</Version>
+    <UseWPF>true</UseWPF>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <GenerateDependencyFile>false</GenerateDependencyFile>
+    <Nullable>enable</Nullable>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <NoWarn>$(NoWarn);CA1416</NoWarn>
+    <LLT_SOURCE Condition="'$(LLT_SOURCE)' == ''">$(MSBuildProjectDirectory)\..\..</LLT_SOURCE>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Host assemblies: compile against them, but never ship them with the plugin. -->
+    <ProjectReference Include="$(LLT_SOURCE)\LenovoLegionToolkit.Lib\LenovoLegionToolkit.Lib.csproj">
+      <Private>false</Private>
+      <ExcludeAssets>runtime</ExcludeAssets>
+    </ProjectReference>
+    <ProjectReference Include="$(LLT_SOURCE)\LenovoLegionToolkit.Lib.Automation\LenovoLegionToolkit.Lib.Automation.csproj">
+      <Private>false</Private>
+      <ExcludeAssets>runtime</ExcludeAssets>
+    </ProjectReference>
+    <!-- Actions step editors must derive from the host's AbstractAutomationStepControl, which lives in the app assembly. -->
+    <!-- ExcludeAssets is left off here: the app project pulls Humanizer language packages that fail restore with it. Private=false still keeps the app out of the output. -->
+    <ProjectReference Include="$(LLT_SOURCE)\LenovoLegionToolkit.WPF\LenovoLegionToolkit.WPF.csproj">
+      <Private>false</Private>
+    </ProjectReference>
+
+    <PackageReference Include="WPF-UI" Version="2.1.0">
+      <Private>false</Private>
+      <ExcludeAssets>runtime</ExcludeAssets>
+    </PackageReference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Update="Resources\Resource.Designer.cs">
+      <DesignTime>True</DesignTime>
+      <AutoGen>True</AutoGen>
+      <DependentUpon>Resource.resx</DependentUpon>
+    </Compile>
+    <EmbeddedResource Update="Resources\Resource.resx">
+      <Generator>PublicResXFileCodeGenerator</Generator>
+      <LastGenOutput>Resource.Designer.cs</LastGenOutput>
+    </EmbeddedResource>
+  </ItemGroup>
+
+</Project>
