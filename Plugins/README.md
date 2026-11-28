@@ -5,7 +5,7 @@ These two plugins use the Toolkit plugin API. The verification harness runs agai
 | Plugin | Where it appears | What it does |
 | --- | --- | --- |
 | Battery Graphs | **Battery Graphs** in navigation | Shows live charging and discharging power and a 24-hour or one-hour battery history. Windows battery report readings fill gaps in local history. |
-| Battery Saver | **Battery Saver** in the Actions step picker | Turns on the selected battery-saving settings while unplugged. Running **Turn on** again adds options that aren't on yet. The **Restore** command or reconnecting AC restores settings the plugin still owns; a setting you changed yourself in the meantime is kept. If the step can't do something (for example, the charger is connected), the Action reports an error with the reason. Quiet mode and Best Power Efficiency are selected by default. Windows Energy saver is optional and uses an undocumented Windows interface. |
+| Battery Saver | **Battery Saver** in the Actions step picker | Adds Windows Energy saver and a standalone Best Power Efficiency option for battery power. Windows Energy saver is selected by default where supported and uses an undocumented Windows interface. Choose **Restore** or reconnect AC to put back the settings the plugin still owns. |
 
 ## Build
 
@@ -37,11 +37,13 @@ Plugins/
   BatterySaver/BatterySaver.dll
 ```
 
-To use Battery Saver, create a Quick Action in **Actions**, add the **Battery Saver** step, choose **Turn on** and select the options you want. For manual restoration, create another Quick Action using **Restore**.
+Add **Battery Saver** to a Quick Action or an automation such as **When AC power adapter is disconnected**. Choose **Turn on** and select the Windows settings you want. Use Toolkit's existing steps for Quiet mode, refresh rate, brightness, keyboard lighting, and GPU settings. For manual restoration, create another Quick Action using **Restore**.
+
+After updating, saved Battery Saver steps retain their Windows selections. If a saved step used the plugin's old hardware options, add the corresponding Toolkit steps to that Action. The plugin can still restore hardware settings it applied before the update.
 
 If Toolkit maps its power modes to Windows power modes, Battery Saver doesn't apply **Best Power Efficiency**, because Toolkit would replace it moments later. The Action reports this instead.
 
-New brightness restore records identify the power plan that Battery Saver changed. If you have an active brightness change from an earlier plugin build and have switched power plans, switch back to the original plan before running **Restore**. Earlier records have no plan ID.
+If a very early plugin build changed brightness and you later switched power plans, switch back to the original plan before running **Restore**. Those older records omit the plan ID.
 
 ## Remove
 

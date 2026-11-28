@@ -58,7 +58,7 @@ internal sealed class BatterySaverService : IDisposable
     internal readonly record struct RunResult(string? Status, bool Failed = false);
 
     internal BatterySaverService(PowerStateListener powerStateListener, string path)
-        : this(path, Power.IsPowerAdapterConnectedAsync, GetSettingAsync, GetOperation)
+        : this(path, Power.IsPowerAdapterConnectedAsync, action => Task.FromResult(GetSetting(action)), GetOperation)
     {
         _powerStateListener = powerStateListener;
         _powerStateListener.Changed += PowerStateChanged;
@@ -170,6 +170,10 @@ internal sealed class BatterySaverService : IDisposable
 
     private async Task<RunResult> ApplyAsync(BatterySaverAction selection)
     {
+        selection &= BatterySaverStep.WindowsActions;
+        if (selection == BatterySaverAction.None)
+            return default; // Older steps may have selected only built-in Toolkit actions.
+
         if (await _getPower().ConfigureAwait(false) != PowerAdapterStatus.Disconnected)
             return new RunResult(Resource.Saver_Unplug, Failed: true);
 
@@ -185,12 +189,14 @@ internal sealed class BatterySaverService : IDisposable
             {
                 var key = await _getSetting(action).ConfigureAwait(false);
                 if (key is null)
-                    continue;
+                    throw new InvalidOperationException("This Windows setting is unavailable.");
 
                 var operation = _getOperation(key);
                 var original = await operation.Read().ConfigureAwait(false);
                 var target = original is null ? null : await operation.GetTarget(original).ConfigureAwait(false);
-                if (original is null || target is null || JToken.DeepEquals(original, target))
+                if (original is null || target is null)
+                    throw new InvalidOperationException("This Windows setting is unavailable.");
+                if (JToken.DeepEquals(original, target))
                     continue;
 
                 var change = new SavedChange(key, action, original, target);
@@ -301,12 +307,8 @@ internal sealed class BatterySaverService : IDisposable
         File.Move(pending, _path, overwrite: true);
     }
 
-    private static async Task<string?> GetSettingAsync(BatterySaverAction action) => action switch
+    private static string? GetSetting(BatterySaverAction action) => action switch
     {
-        BatterySaverAction.QuietMode => await IoCContainer.Resolve<PowerModeFeature>().IsSupportedAsync().ConfigureAwait(false) ? "Quiet" : null,
-        BatterySaverAction.RefreshRate => "RefreshRate",
-        BatterySaverAction.Brightness => BrightnessKeyPrefix + WindowsBatteryBrightness.GetActiveScheme().ToString("D"),
-        BatterySaverAction.Keyboard => await GetKeyboardSettingAsync().ConfigureAwait(false),
         BatterySaverAction.WindowsEnergySaver => WindowsEnergySaver.IsSupported ? EnergySaverKey : null,
         BatterySaverAction.WindowsPowerEfficiency => GetPowerEfficiencySetting(),
         _ => null,
@@ -325,20 +327,7 @@ internal sealed class BatterySaverService : IDisposable
         return PowerEfficiencyKey;
     }
 
-    private static async Task<string?> GetKeyboardSettingAsync()
-    {
-        if (await IoCContainer.Resolve<SpectrumKeyboardBacklightController>().IsSupportedAsync().ConfigureAwait(false))
-            return "Spectrum";
-        if (await IoCContainer.Resolve<RGBKeyboardBacklightController>().IsSupportedAsync().ConfigureAwait(false))
-            return "RGB";
-        if (await IoCContainer.Resolve<WhiteKeyboardBacklightFeature>().IsSupportedAsync().ConfigureAwait(false))
-            return "White";
-        if (await IoCContainer.Resolve<OneLevelWhiteKeyboardBacklightFeature>().IsSupportedAsync().ConfigureAwait(false))
-            return "WhiteToggle";
-
-        return null;
-    }
-
+    // Keep the legacy setting keys readable so outstanding changes can still be restored after an upgrade.
     private static Setting GetOperation(string key) => key switch
     {
         "Quiet" => FeatureSetting(IoCContainer.Resolve<PowerModeFeature>(), PowerModeState.Quiet),

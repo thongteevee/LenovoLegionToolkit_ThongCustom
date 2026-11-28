@@ -13,9 +13,6 @@
   <data name="Command_Restore" xml:space="preserve">
     <value>Restore</value>
   </data>
-  <data name="Options" xml:space="preserve">
-    <value>Options</value>
-  </data>
   <data name="Saver_Quiet" xml:space="preserve">
     <value>Quiet mode</value>
   </data>

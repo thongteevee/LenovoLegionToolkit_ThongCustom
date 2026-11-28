@@ -11,7 +11,10 @@ public enum BatterySaverCommand { Enable, Restore }
 [method: JsonConstructor]
 public sealed class BatterySaverStep(BatterySaverCommand command, int actions) : IAutomationStep
 {
-    internal const BatterySaverAction DefaultSelection = BatterySaverAction.QuietMode | BatterySaverAction.WindowsPowerEfficiency;
+    internal const BatterySaverAction WindowsActions = BatterySaverAction.WindowsEnergySaver | BatterySaverAction.WindowsPowerEfficiency;
+    internal static BatterySaverAction DefaultSelection => WindowsEnergySaver.IsSupported
+        ? BatterySaverAction.WindowsEnergySaver
+        : WindowsBatteryPowerMode.IsSupported ? BatterySaverAction.WindowsPowerEfficiency : BatterySaverAction.None;
 
     public BatterySaverCommand Command { get; } = command;
     public int Actions { get; } = actions;

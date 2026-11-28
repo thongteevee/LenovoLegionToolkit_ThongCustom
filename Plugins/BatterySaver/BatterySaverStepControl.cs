@@ -13,7 +13,6 @@ namespace LenovoLegionToolkit.Plugins.BatterySaver;
 public sealed class BatterySaverStepControl : AbstractAutomationStepControl<BatterySaverStep>
 {
     private ComboBox? _command;
-    private Expander? _options;
     private Dictionary<BatterySaverAction, CheckBox>? _choices;
 
     public BatterySaverStepControl(BatterySaverStep step) : base(step)
@@ -24,10 +23,10 @@ public sealed class BatterySaverStepControl : AbstractAutomationStepControl<Batt
 
     public override IAutomationStep CreateAutomationStep()
     {
-        var selection = BatterySaverAction.None;
+        // Keep saved Windows selections even if this PC cannot display the corresponding option.
+        var selection = (BatterySaverAction)AutomationStep.Actions & BatterySaverStep.WindowsActions;
         foreach (var (action, checkBox) in _choices!)
-            if (checkBox.IsChecked == true)
-                selection |= action;
+            selection = checkBox.IsChecked == true ? selection | action : selection & ~action;
 
         return new BatterySaverStep((BatterySaverCommand)_command!.SelectedIndex, (int)selection);
     }
@@ -43,7 +42,7 @@ public sealed class BatterySaverStepControl : AbstractAutomationStepControl<Batt
         _choices = [];
         foreach (var action in Enum.GetValues<BatterySaverAction>())
         {
-            if (action == BatterySaverAction.None
+            if ((BatterySaverStep.WindowsActions & action) == 0
                 || (action == BatterySaverAction.WindowsPowerEfficiency && !WindowsBatteryPowerMode.IsSupported)
                 || (action == BatterySaverAction.WindowsEnergySaver && !WindowsEnergySaver.IsSupported))
                 continue;
@@ -59,14 +58,13 @@ public sealed class BatterySaverStepControl : AbstractAutomationStepControl<Batt
             choices.Children.Add(checkBox);
         }
 
-        _options = new Expander { Header = Resource.Options, Content = choices };
-        _options.Visibility = _command.SelectedIndex == 0 ? Visibility.Visible : Visibility.Collapsed;
+        choices.Visibility = _command.SelectedIndex == (int)BatterySaverCommand.Enable ? Visibility.Visible : Visibility.Collapsed;
         _command.SelectionChanged += (_, _) =>
         {
-            _options.Visibility = _command.SelectedIndex == 0 ? Visibility.Visible : Visibility.Collapsed;
+            choices.Visibility = _command.SelectedIndex == (int)BatterySaverCommand.Enable ? Visibility.Visible : Visibility.Collapsed;
             RaiseChanged();
         };
-        return new StackPanel { Children = { _command, _options } };
+        return new StackPanel { Children = { _command, choices } };
     }
 
     protected override Task RefreshAsync() => Task.CompletedTask;

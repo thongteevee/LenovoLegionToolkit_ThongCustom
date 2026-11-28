@@ -83,15 +83,6 @@ namespace LenovoLegionToolkit.Plugins.BatterySaver.Resources {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to Options.
-        /// </summary>
-        public static string Options {
-            get {
-                return ResourceManager.GetString("Options", resourceCulture);
-            }
-        }
-
-        /// <summary>
         ///   Looks up a localized string similar to Quiet mode.
         /// </summary>
         public static string Saver_Quiet {
